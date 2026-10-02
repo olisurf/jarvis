@@ -11,6 +11,7 @@ import urllib.request
 import psutil
 
 import messaging
+import pc_notify
 import project_tracker
 
 CITY = os.getenv("JARVIS_CITY", "Accra")
@@ -47,6 +48,7 @@ def snapshot() -> dict:
         "volume": _volume(),
         "playing": _now_playing(),
         "unread": sum(c["unread"] for c in list(messaging.conversations.values())),
+        "recent": pc_notify.latest(3),
         "weather": _cached("weather", WEATHER_EVERY, _weather),
         "today": _cached("calendar", CALENDAR_EVERY, _today),
         "project": _cached("project", 60, project_tracker.hud_status),

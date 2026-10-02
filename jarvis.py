@@ -25,6 +25,7 @@ import notify
 import permissions
 import phone_life
 import project_tracker
+import study
 
 # Background mode (started with pythonw, no terminal): write everything to jarvis.log instead
 BACKGROUND = sys.stdout is None
@@ -87,6 +88,12 @@ You have a long-term memory (listed at the end, if there is anything in it). Whe
 says "remember..." or tells you something clearly worth keeping - people, routines,
 preferences - save it with remember; use forget when something changes. Use what you
 remember: e.g. "text my sister" means the sister named in your memory.
+
+Study planner: the user is a student. study_overview shows their deadlines and free
+time (after lectures, calendar events and sleep). To plan study: check study_overview,
+suggest specific sessions (before each deadline, not too long, with breaks), and only
+after they agree use add_study_sessions. If they send a timetable photo, read it with
+get_phone_file and save it with set_timetable. Track work with add_deadline / log_study.
 
 For coding projects: project_status shows progress against the project's PLAN.md and
 deadline; when the user wants a project planned or tracked, read its folder first, then
@@ -289,6 +296,7 @@ TOOLS = permissions.guard_for_locked_phone([
     *memory.MEMORY_TOOLS,
     *media.MEDIA_TOOLS,
     *project_tracker.PROJECT_TOOLS,
+    *study.STUDY_TOOLS,
     *phone_life.LIFE_TOOLS,
     # Runs on Anthropic's servers. Results are big, so cap searches per request.
     {"type": "web_search_20260209", "name": "web_search", "max_uses": 3},

@@ -4,6 +4,7 @@ phone_setup.png
 
 # Personal data - stays on this PC
 memory.json
+study.json
 voice_samples/
 tasks/
 jarvis.log

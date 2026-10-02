@@ -48,6 +48,10 @@ class JarvisListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        readCall(sbn)?.let { call ->
+            uploads.execute { runCatching { PcLink.load(this)?.post("/api/phone/call", call) } }
+            return
+        }
         val message = readMessage(sbn) ?: return
         uploads.execute {
             try {
@@ -56,6 +60,36 @@ class JarvisListener : NotificationListenerService() {
                 // Jarvis is offline: it gets everything still showing when it's back (see resendShowing)
             }
         }
+    }
+
+    // ------------------------------------------------------------ calls
+
+    private val callsSent = ConcurrentHashMap<String, Long>() // so a ringing call is reported once
+
+    /** An incoming or missed call, as {caller, state} for the PC - or null. */
+    private fun readCall(sbn: StatusBarNotification): JSONObject? {
+        if (sbn.packageName.contains("telegram")) return null // Telegram is off-limits to Jarvis
+        val n = sbn.notification
+        val extras = n.extras
+        val state = when {
+            n.category == Notification.CATEGORY_MISSED_CALL -> "missed"
+            n.category == Notification.CATEGORY_CALL &&
+                (extras.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING ||
+                    (n.fullScreenIntent != null && extras.getInt(Notification.EXTRA_CALL_TYPE) == 0)) -> "ringing"
+            else -> return null
+        }
+        @Suppress("DEPRECATION")
+        val person = extras.getParcelable<Person>(Notification.EXTRA_CALL_PERSON)?.name
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        // Missed-call notifications are often titled "Missed call", with the caller as the text
+        val caller = (person ?: if (title.isNullOrBlank() || title.contains("missed", true)) text else title)
+            ?.toString()?.ifBlank { null } ?: "Unknown number"
+        val tag = "${sbn.key}|$state|$caller"
+        val now = System.currentTimeMillis()
+        if ((callsSent[tag] ?: 0) > now - 60_000) return null
+        callsSent[tag] = now
+        return JSONObject().put("caller", caller).put("state", state)
     }
 
     // ------------------------------------------------------------ reading messages

@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import memory
 import messaging
 import notify
+import pc_notify
 import permissions
 import phone_life
 
@@ -239,6 +240,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, {"ok": True})
         elif url.path == "/api/phone/messages":  # a message notification arrived on the phone
             messaging.receive(body)
+            self._json(200, {"ok": True})
+        elif url.path == "/api/phone/call":  # the phone is ringing, or a call was missed
+            pc_notify.call(str(body.get("caller", "Someone"))[:80], str(body.get("state", "ringing")))
             self._json(200, {"ok": True})
         elif url.path == "/api/phone/result":  # whether a reply or text was sent
             messaging.report(body)

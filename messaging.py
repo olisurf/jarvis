@@ -11,6 +11,7 @@ import time
 
 from anthropic import beta_tool
 
+import pc_notify
 import permissions
 
 POLL_WAIT = 25  # seconds the phone's "anything to send?" request is held open
@@ -54,6 +55,8 @@ def receive(data: dict) -> None:
                 conv["messages"].append(msg)
                 if msg["sender"] != "me":
                     conv["unread"] += 1
+                    pc_notify.message(conv["app"], conv["title"], msg["sender"], msg["text"],
+                                      msg["time"], conv["group"])  # pop it up on the PC too
         conv["messages"].sort(key=lambda m: m["time"])
         del conv["messages"][:-MAX_MESSAGES]
         conv["updated"] = conv["messages"][-1]["time"] if conv["messages"] else time.time()

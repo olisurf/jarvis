@@ -338,7 +338,8 @@
     $("disk").textContent = `C: ${i.disk_free}%`;
     const events = (i.today || []).map(e => `<div>${esc(e)}</div>`).join("") || '<div class="dim">Nothing on the calendar</div>';
     $("today").innerHTML = `<div class="cyan">TODAY</div>${events}` +
-      `<div style="margin-top:0.5vw" class="cyan">MESSAGES</div><div>${i.unread ? i.unread + " unread" : "All caught up"}</div>`;
+      `<div style="margin-top:0.5vw" class="cyan">PHONE${i.unread ? ` · ${i.unread} unread` : ""}</div>` +
+      ((i.recent || []).map(r => `<div>${esc(r)}</div>`).join("") || "<div>All caught up</div>");
     const w = i.weather;
     if (w) {
       $("weather").innerHTML =

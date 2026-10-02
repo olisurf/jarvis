@@ -110,6 +110,26 @@ def _record(folder: str, done: int, total: int) -> list[dict]:
         return days
 
 
+def _finish_date(today: datetime.date, typical_days: float) -> datetime.date:
+    """When `typical_days` of work will be done, going by your timetable: a day packed with
+    lectures counts as less working time, a free day as more. Without a timetable every
+    day counts the same."""
+    try:
+        import study
+        ahead = [study.free_hours(today + datetime.timedelta(days=i)) for i in range(1, 15)]
+    except Exception:
+        ahead = []
+    usual = sorted(ahead)[len(ahead) // 2] if ahead else 0
+    if usual < 0.5:  # no timetable (or no free time at all): plain calendar days
+        return today + datetime.timedelta(days=round(typical_days + 0.49))
+    import study
+    done, day = 0.0, today
+    while done < typical_days and (day - today).days < 365:
+        day += datetime.timedelta(days=1)
+        done += min(study.free_hours(day) / usual, 1.5)
+    return day
+
+
 def status(folder: str) -> dict:
     """Everything the HUD and Jarvis need about one project."""
     plan = read_plan(folder)
@@ -134,7 +154,7 @@ def status(folder: str) -> dict:
         info["verdict"] = "Complete"
     elif elapsed >= 2 and gained > 0:
         per_day = gained / elapsed
-        finish = today + datetime.timedelta(days=round(remaining / per_day + 0.49))
+        finish = _finish_date(today, remaining / per_day)
         info["eta"] = finish.isoformat()
         info["eta_days"] = (finish - today).days
         if plan["deadline"]:
