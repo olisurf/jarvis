@@ -1,0 +1,15 @@
+# Secrets - never upload
+.env
+phone_setup.png
+
+# Personal data - stays on this PC
+memory.json
+voice_samples/
+tasks/
+jarvis.log
+
+# Downloaded or rebuilt automatically
+.venv/
+__pycache__/
+*.pyc
+voices/
