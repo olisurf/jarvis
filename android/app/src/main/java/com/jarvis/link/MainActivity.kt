@@ -157,6 +157,7 @@ class MainActivity : Activity(), Conversation.Ui {
         super.onResume()
         visible = true
         WakeWordService.start(this) // Android only lets it start while the app is on screen
+        JarvisListener.reconnect(this) // harmless if it's already connected
         if (intent?.getBooleanExtra(EXTRA_QUIET_START, false) == true) { // from the after-restart notification
             intent.removeExtra(EXTRA_QUIET_START)
             main.postDelayed({ moveTaskToBack(true) }, 600)

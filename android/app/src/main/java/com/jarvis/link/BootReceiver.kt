@@ -13,6 +13,7 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        JarvisListener.reconnect(ctx) // after an update the listener may not restart by itself
         Nudges.rescheduleReminders(ctx)
         if (!WakeWordService.enabled(ctx)) return
         val open = PendingIntent.getActivity(ctx, 3, Intent(ctx, MainActivity::class.java)

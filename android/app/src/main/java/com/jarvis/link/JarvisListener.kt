@@ -203,6 +203,14 @@ class JarvisListener : NotificationListenerService() {
     companion object {
         @Volatile var status = "Starting..."
 
+        /**
+         * Ask Android to (re)connect this listener. Samsung sometimes leaves it bound but
+         * never connected after an app update - then nothing reaches the PC until it's restarted.
+         */
+        fun reconnect(ctx: android.content.Context) {
+            runCatching { requestRebind(android.content.ComponentName(ctx, JarvisListener::class.java)) }
+        }
+
         /** Apps whose notifications are passed on to Jarvis (package name -> name Jarvis uses). */
         val MESSAGING_APPS = mapOf(
             "com.whatsapp" to "WhatsApp",
