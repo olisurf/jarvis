@@ -20,3 +20,5 @@ winrt-Windows.Media.Control
 winrt-Windows.Foundation
 winrt-Windows.Foundation.Collections
 win11toast
+mediapipe
+opencv-python

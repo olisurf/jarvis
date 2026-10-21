@@ -30,6 +30,14 @@ tab and pauses anything else; "what's playing?", "stop the music".
 **PC HUD** - live weather, battery, CPU/RAM, disk, now playing, today's events, project progress,
 and working buttons for apps, folders, media and search.
 
+**Gesture mode** - "Jarvis, gesture mode" (or the HUD's Gestures tab) turns on the webcam: pinch the
+energy orb to grab it, let go to throw it, pinch with both hands to stretch it. It burns orange
+while it moves and while Jarvis speaks. Esc or "gesture mode off" stops the camera.
+
+**Phones plugged in by USB** - "unlock all the phones", "play Never Gonna Give You Up on the phones":
+wakes them, types the PIN (`PHONE_PIN` in `.env`) and opens YouTube, links or apps over adb.
+Each phone needs USB debugging on (Developer options) and "Allow" tapped once. Unlocking asks first.
+
 ## How it fits together
 
 ```
@@ -50,6 +58,8 @@ Phone: Jarvis Link (android/)  <-- Tailscale (private) -->  PC: jarvis.py
 | `memory.py` | Long-term memory (`memory.json`) |
 | `project_tracker.py` | Project progress from `PLAN.md` |
 | `control.py` | Screen, mouse and keyboard control |
+| `gestures.py` | Hand tracking for gesture mode (webcam + MediaPipe) |
+| `usb_phones.py` | Phones plugged in by USB: unlock, lock, YouTube, links, apps (adb) |
 | `coding_tasks.py` | Background coding jobs via Claude Code |
 | `permissions.py` | Approvals, blocked apps and locked-phone rules |
 | `hud.py`, `hud_info.py`, `hud_actions.py`, `assets/hud.html` | The pop-up HUD |

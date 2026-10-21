@@ -14,3 +14,4 @@ jarvis.log
 __pycache__/
 *.pyc
 voices/
+models/

@@ -161,6 +161,12 @@
   #project .name { font: 600 0.85vw "Bahnschrift"; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #project .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 0.15vw; }
   #project .good { color: #59e39b; } #project .warn { color: #ffb347; } #project .bad { color: #ff6b6b; }
+
+  /* ---- gesture mode: an energy orb you move with your hands (gestures.py) ---- */
+  #orb { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; display: none; }
+  body.gestures #orb { display: block; }
+  body.gestures .core { opacity: 0; transition: opacity 0.4s; }
+  body.gestures #gbtn { color: #ff9a3c; border-bottom-color: #ff9a3c; }
 </style>
 </head>
 <body>
@@ -187,6 +193,7 @@
     <div class="live" id="project" data-act="project:plan"></div>
     <div class="live" id="disk" data-act="place:drive_c" style="cursor:pointer"></div>
     <div class="drag pywebview-drag-region" title="Drag to move"></div>
+    <div class="hot tab" id="gbtn" title="Move the orb with your hands (uses the webcam)" style="left:53.29%;top:0.26%;width:6.59%;height:3.91%">Gestures</div>
     <div class="hot tab" data-act="app:vscode" style="left:59.88%;top:0.26%;width:6.59%;height:3.91%">VS Code</div>
     <div class="hot tab" data-act="app:chrome" style="left:66.47%;top:0.26%;width:6.59%;height:3.91%">Chrome</div>
     <div class="hot tab" data-act="app:spotify" style="left:73.06%;top:0.26%;width:6.59%;height:3.91%">Spotify</div>
@@ -251,6 +258,7 @@
     </div>
     <div class="hint">Esc to hide</div>
   </div>
+  <canvas id="orb"></canvas>
 <script>
   const LABELS = { listening: "LISTENING", thinking: "THINKING", speaking: "SPEAKING",
                    question: "AWAITING ORDERS", standby: "STANDBY" };
@@ -376,6 +384,182 @@
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && window.pywebview) window.pywebview.api.hide();
   });
+
+  // ---------------------------------------------------------------- gesture mode
+  // gestures.py sends setHands([...]) every camera frame. Each hand: x, y (0-1, where thumb
+  // and index meet), pinch (thumb-index gap; small = pinching) and open (small = a fist).
+  // Pinch the orb to grab it, let go to throw it, pinch with both hands to stretch it.
+  // It burns orange while it's moving and while Jarvis is speaking, and cools back to blue.
+  $("gbtn").addEventListener("click", () => window.pywebview && window.pywebview.api.gestures());
+
+  const canvas = $("orb"), ctx = canvas.getContext("2d");
+  const G = { on: false, hands: {}, seen: 0, sparks: [], last: 0, idle: 0,
+              orb: { x: 0, y: 0, r: 0, vx: 0, vy: 0, heat: 0, spin: 0, held: null } };
+
+  function home() {  // the centre ring of the background picture
+    return { x: canvas.width * 0.439, y: canvas.height * 0.462, r: canvas.width * 0.075 };
+  }
+  function fitCanvas() {
+    canvas.width = innerWidth * devicePixelRatio;
+    canvas.height = innerHeight * devicePixelRatio;
+  }
+  addEventListener("resize", fitCanvas);
+
+  // Called from Python (hud.py): gesture mode on/off
+  function gestureMode(on) {
+    document.body.classList.toggle("gestures", on);
+    if (on === G.on) return;
+    G.on = on; G.hands = {};
+    if (!on) return;
+    fitCanvas();
+    Object.assign(G.orb, home(), { vx: 0, vy: 0, held: null });
+    G.last = performance.now();
+    requestAnimationFrame(frame);
+  }
+
+  function setHands(list) {
+    const seen = {};
+    for (const h of list) {
+      // The middle 80% of the camera covers the whole HUD, so you needn't reach for the edges
+      const x = Math.min(1, Math.max(0, (h.x - 0.1) / 0.8)) * canvas.width;
+      const y = Math.min(1, Math.max(0, (h.y - 0.1) / 0.8)) * canvas.height;
+      const old = G.hands[h.side];
+      const hand = old || { x, y, pinching: false };
+      hand.px = hand.x; hand.py = hand.y;
+      hand.x += (x - hand.x) * 0.55;  // smooth out camera jitter
+      hand.y += (y - hand.y) * 0.55;
+      const now = performance.now(), gap = Math.max(16, now - (hand.t || now - 33)) / 1000;
+      hand.vx = (hand.x - hand.px) / gap; hand.vy = (hand.y - hand.py) / gap; hand.t = now;
+      // Hysteresis: start pinching below 0.33, stop above 0.5, so it doesn't flicker
+      hand.pinching = hand.pinching ? h.pinch < 0.5 : h.pinch < 0.33;
+      seen[h.side] = hand;
+    }
+    G.hands = seen;
+    G.seen = performance.now();
+  }
+
+  function frame(now) {
+    if (!G.on) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
+    const dt = Math.min(0.05, (now - G.last) / 1000);
+    G.last = now;
+    if (now - G.seen > 400) G.hands = {};  // hands left the camera
+    move(dt);
+    draw(now / 1000, dt);
+    requestAnimationFrame(frame);
+  }
+
+  function move(dt) {
+    const o = G.orb, h = home(), pinchers = Object.values(G.hands).filter(p => p.pinching);
+    if (pinchers.length === 2) {
+      // Both hands pinching: the orb sits between them and grows as they pull apart
+      const [a, b] = pinchers;
+      o.x += ((a.x + b.x) / 2 - o.x) * 0.4;
+      o.y += ((a.y + b.y) / 2 - o.y) * 0.4;
+      o.r += (Math.min(canvas.height * 0.3, Math.max(h.r * 0.4, Math.hypot(a.x - b.x, a.y - b.y) / 2)) - o.r) * 0.3;
+      o.vx = o.vy = 0; o.held = "both"; G.idle = 0;
+    } else if (pinchers.length === 1) {
+      const p = pinchers[0];
+      if (o.held === p || Math.hypot(p.x - o.x, p.y - o.y) < o.r * 1.8) {
+        // Grabbed: follow the pinch, and remember how fast it's moving for the throw
+        o.vx = p.vx; o.vy = p.vy;
+        o.x += (p.x - o.x) * 0.5; o.y += (p.y - o.y) * 0.5;
+        o.held = p; G.idle = 0;
+      } else {
+        o.held = null;  // pinching empty air
+      }
+    } else {
+      o.held = null;
+    }
+    if (!o.held) {
+      // Thrown: glide, bounce off the edges, slow down, then drift home after a while
+      o.x += o.vx * dt; o.y += o.vy * dt;
+      o.vx *= Math.pow(0.35, dt); o.vy *= Math.pow(0.35, dt);
+      if (o.x < o.r || o.x > canvas.width - o.r) { o.vx *= -0.7; o.x = Math.min(canvas.width - o.r, Math.max(o.r, o.x)); }
+      if (o.y < o.r || o.y > canvas.height - o.r) { o.vy *= -0.7; o.y = Math.min(canvas.height - o.r, Math.max(o.r, o.y)); }
+      G.idle += dt;
+      if (G.idle > 3) {
+        o.x += (h.x - o.x) * 2 * dt; o.y += (h.y - o.y) * 2 * dt; o.r += (h.r - o.r) * 2 * dt;
+      }
+    }
+    const speed = Math.hypot(o.vx, o.vy) / canvas.width;
+    const hot = document.body.classList.contains("speaking") || o.held || speed > 0.25;
+    o.heat += ((hot ? 1 : 0) - o.heat) * Math.min(1, dt * (hot ? 4 : 1.2));
+    o.spin += dt * (0.6 + o.heat * 2.5 + speed * 4);
+  }
+
+  // Blue energy -> orange fire, by heat 0..1
+  function tint(heat, alpha, light = 0) {
+    const r = Math.round(63 + (255 - 63) * heat), g = Math.round(216 + (120 - 216) * heat), b = Math.round(255 + (30 - 255) * heat);
+    const mix = c => Math.round(c + (255 - c) * light);
+    return `rgba(${mix(r)},${mix(g)},${mix(b)},${alpha})`;
+  }
+
+  function draw(t, dt) {
+    const o = G.orb, w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "lighter";
+
+    // Sparks fly off the surface - more, and faster, when it's burning
+    const count = Math.round((25 + o.heat * 90) * dt * 10);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, s = (0.15 + Math.random() * (0.4 + o.heat)) * o.r;
+      G.sparks.push({ x: o.x + Math.cos(a) * o.r * 0.8, y: o.y + Math.sin(a) * o.r * 0.8,
+                      vx: Math.cos(a) * s - o.vx * 0.2, vy: Math.sin(a) * s - o.vy * 0.2 - o.heat * o.r * 0.6,
+                      life: 1, size: (1 + Math.random() * 2.5) * devicePixelRatio, heat: o.heat });
+    }
+    if (G.sparks.length > 900) G.sparks.splice(0, G.sparks.length - 900);
+    for (const s of G.sparks) {
+      s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt * (0.9 + Math.random() * 0.8);
+      if (s.life <= 0) continue;
+      ctx.fillStyle = tint(s.heat, s.life * 0.8, s.life * 0.3);
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2); ctx.fill();
+    }
+    G.sparks = G.sparks.filter(s => s.life > 0);
+
+    // Outer glow and core
+    let g = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r * 2.2);
+    g.addColorStop(0, tint(o.heat, 0.55, 0.2)); g.addColorStop(0.35, tint(o.heat, 0.25));
+    g.addColorStop(1, tint(o.heat, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 2.2, 0, Math.PI * 2); ctx.fill();
+    const pulse = 1 + Math.sin(t * (3 + o.heat * 6)) * 0.04;
+    g = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r * pulse);
+    g.addColorStop(0, "rgba(255,255,255,0.95)"); g.addColorStop(0.25, tint(o.heat, 0.9, 0.5));
+    g.addColorStop(0.7, tint(o.heat, 0.45)); g.addColorStop(1, tint(o.heat, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * pulse, 0, Math.PI * 2); ctx.fill();
+
+    // Spinning rings and the cross in the middle, like the reel's "SYSTEM LOCKED" orb
+    ctx.lineCap = "round";
+    for (const [k, rad, len, width] of [[1, 1.05, 1.3, 3], [-1.6, 0.86, 0.9, 2], [2.3, 1.22, 0.5, 2], [-0.8, 0.62, 2.2, 1.5]]) {
+      ctx.strokeStyle = tint(o.heat, 0.85, 0.25); ctx.lineWidth = width * devicePixelRatio;
+      for (let n = 0; n < 2; n++) {
+        const start = o.spin * k + n * Math.PI;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r * rad, start, start + len); ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = tint(o.heat, 0.7, 0.6); ctx.lineWidth = 2 * devicePixelRatio;
+    for (let n = 0; n < 2; n++) {
+      const a = o.spin * 0.5 + n * Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(o.x + Math.cos(a) * o.r * 0.75, o.y + Math.sin(a) * o.r * 0.75);
+      ctx.lineTo(o.x - Math.cos(a) * o.r * 0.75, o.y - Math.sin(a) * o.r * 0.75);
+      ctx.stroke();
+    }
+
+    // Where your hands are: a ring per hand, filled in while pinching
+    ctx.globalCompositeOperation = "source-over";
+    for (const p of Object.values(G.hands)) {
+      ctx.strokeStyle = p.pinching ? "rgba(255,170,80,0.95)" : "rgba(63,216,255,0.9)";
+      ctx.fillStyle = p.pinching ? "rgba(255,170,80,0.35)" : "rgba(63,216,255,0.12)";
+      ctx.lineWidth = 2 * devicePixelRatio;
+      ctx.beginPath(); ctx.arc(p.x, p.y, (p.pinching ? 9 : 14) * devicePixelRatio, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
+    if (!Object.keys(G.hands).length) {
+      ctx.fillStyle = "rgba(159,183,194,0.7)";
+      ctx.font = `${12 * devicePixelRatio}px Bahnschrift, sans-serif`; ctx.textAlign = "center";
+      ctx.fillText("SHOW YOUR HAND TO THE CAMERA · PINCH TO GRAB", w * 0.439, h * 0.72);
+    }
+  }
 </script>
 </body>
 </html>

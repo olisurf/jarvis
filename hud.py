@@ -12,11 +12,17 @@ HUD_PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "h
 
 class _PageApi:
     """Functions the HUD page's JavaScript can call: Esc to hide, and its buttons."""
-    def __init__(self, on_hide) -> None:
+    def __init__(self, on_hide, on_esc, on_gestures) -> None:
         self._on_hide = on_hide
+        self._on_esc = on_esc
+        self._on_gestures = on_gestures
 
     def hide(self) -> None:
-        self._on_hide()
+        self._on_esc()
+
+    def gestures(self) -> None:
+        """The HUD's GESTURES button: turn hand tracking on or off."""
+        self._on_gestures()
 
     def act(self, action: str, value: str = "") -> None:
         """A button on the HUD was clicked (see hud_actions.py for what each does)."""
@@ -35,9 +41,12 @@ class Hud:
         self.window = webview.create_window(
             "J.A.R.V.I.S.", url=HUD_PAGE, width=width, height=height, x=x, y=y,
             frameless=True, on_top=True, hidden=True, easy_drag=False,  # drag by the J.A.R.V.I.S. badge
-            background_color="#05080c", js_api=_PageApi(self.hide),
+            background_color="#05080c", js_api=_PageApi(self.hide, self.closed_by_user, self.toggle_gestures),
         )
         self.visible = False
+        self.on_closed_by_user = None  # gestures.py's demo quits when you press Esc
+        from gestures import Gestures
+        self.gestures = Gestures(self._send_hands)
         self.window.events.loaded += lambda: threading.Thread(target=self._keep_info_fresh, daemon=True).start()
 
     def run(self, main_loop) -> None:
@@ -62,7 +71,43 @@ class Hud:
             self.visible = True
         self.window.evaluate_js(f"setState({json.dumps(state)}, {json.dumps(you)}, {json.dumps(reply)})")
 
-    def hide(self) -> None:
+    # ---- gesture mode (gestures.py): the HUD stays up while your hands are in charge
+
+    def start_gestures(self) -> str:
+        result = self.gestures.start()
+        if not self.visible:
+            self.set("standby", "", "")
+        self.window.evaluate_js("gestureMode(true)")
+        return result
+
+    def stop_gestures(self) -> None:
+        self.gestures.stop()  # the page hears gestureMode(false) once the camera has closed
+
+    def toggle_gestures(self) -> None:
+        if self.gestures.running:
+            self.stop_gestures()
+        else:
+            self.start_gestures()
+
+    def _send_hands(self, hands) -> None:
+        try:
+            self.window.evaluate_js(f"setHands({json.dumps(hands)})" if hands is not None
+                                    else "gestureMode(false)")
+        except Exception:
+            pass  # window closing
+
+    def closed_by_user(self) -> None:
+        """Esc: stop gestures too, and really hide."""
+        self.stop_gestures()
+        self.hide(force=True)
+        if self.on_closed_by_user:
+            self.on_closed_by_user()
+
+    def hide(self, force: bool = False) -> None:
+        if self.gestures.running and not force:
+            # Jarvis finished talking, but you're still playing with the orb: stay up
+            self.window.evaluate_js("setState('standby', null, null)")
+            return
         if not self.visible:
             return
         self.window.evaluate_js("document.body.classList.remove('visible')")

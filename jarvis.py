@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 
 import coding_tasks
 import control
+import gestures
 import media
 import memory
 import messaging
@@ -26,6 +27,7 @@ import permissions
 import phone_life
 import project_tracker
 import study
+import usb_phones
 
 # Background mode (started with pythonw, no terminal): write everything to jarvis.log instead
 BACKGROUND = sys.stdout is None
@@ -65,7 +67,13 @@ posts or payments without the user confirming the exact content first.
 
 Only say something is done if a tool actually did it and said so. Never fake an action
 (e.g. run_command with "echo") or claim success after a tool failed - say what happened.
-Never use adb or USB for the phone: the phone tools work over the phone link.
+Never use adb or USB for the user's phone: the phone tools work over the phone link.
+The one exception is usb_phones, for phones plugged into this PC by USB (e.g. "unlock all
+the phones", "play something on the phones") - never run adb through run_command.
+
+gesture_mode turns on hand tracking: the webcam follows the user's hands and they can grab,
+stretch and throw the energy orb on the HUD by pinching. Use it for "gesture mode",
+"let me control it with my hands" and the like; "off" when they're done.
 
 For real work on a coding project (building features, fixing bugs, refactoring),
 don't do it yourself - hand it to Claude Code with start_coding_task. Find the
@@ -298,6 +306,8 @@ TOOLS = permissions.guard_for_locked_phone([
     *project_tracker.PROJECT_TOOLS,
     *study.STUDY_TOOLS,
     *phone_life.LIFE_TOOLS,
+    *gestures.GESTURE_TOOLS,
+    *usb_phones.USB_TOOLS,
     # Runs on Anthropic's servers. Results are big, so cap searches per request.
     {"type": "web_search_20260209", "name": "web_search", "max_uses": 3},
 ])
@@ -616,6 +626,7 @@ def main() -> None:
     if "--hud" in sys.argv:
         from hud import Hud
         hud = Hud()
+        gestures.attach(hud)
 
         def voice_then_close() -> None:
             try:
