@@ -71,6 +71,12 @@ class Hud:
             self.visible = True
         self.window.evaluate_js(f"setState({json.dumps(state)}, {json.dumps(you)}, {json.dumps(reply)})")
 
+    def ui(self, function: str, *args) -> None:
+        """Call one of the page's mode functions (modes.py / research.py), showing the HUD."""
+        if not self.visible:
+            self.set("standby", "", "")
+        self.window.evaluate_js(f"{function}({', '.join(json.dumps(a) for a in args)})")
+
     # ---- gesture mode (gestures.py): the HUD stays up while your hands are in charge
 
     def start_gestures(self) -> str:
@@ -104,8 +110,10 @@ class Hud:
             self.on_closed_by_user()
 
     def hide(self, force: bool = False) -> None:
-        if self.gestures.running and not force:
-            # Jarvis finished talking, but you're still playing with the orb: stay up
+        import modes
+        if (self.gestures.running or modes.state["overlay"]) and not force:
+            # Jarvis finished talking, but you're still playing with the orb or reading the
+            # workspace: stay up (Esc closes the panel, then hides)
             self.window.evaluate_js("setState('standby', null, null)")
             return
         if not self.visible:
@@ -132,5 +140,6 @@ def _centred(width: int, height: int) -> tuple[int, int]:
 class NoHud:
     """Stand-in when running in a terminal without the pop-up window."""
     def set(self, *_args, **_kwargs) -> None: pass
+    def ui(self, *_args) -> None: pass
     def hide(self) -> None: pass
     def close(self) -> None: pass

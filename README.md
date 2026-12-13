@@ -30,6 +30,11 @@ tab and pauses anything else; "what's playing?", "stop the music".
 **PC HUD** - live weather, battery, CPU/RAM, disk, now playing, today's events, project progress,
 and working buttons for apps, folders, media and search.
 
+**Modes** - "Let's get to work" opens the workspace; "research <topic>" runs live research with
+numbered sources; "devil mode" / "back to normal"; "what can you do" shows the commands card;
+"change the background" (Classic / Nebula); "shut down?" asks first, "shut down now" doesn't.
+Keys on the HUD: Ctrl+K commands, Ctrl+W workspace, Ctrl+D Devil mode, Ctrl+B background, Esc close.
+
 **Gesture mode** - "Jarvis, gesture mode" (or the HUD's Gestures tab) turns on the webcam: pinch the
 energy orb to grab it, let go to throw it, pinch with both hands to stretch it. It burns orange
 while it moves and while Jarvis speaks. Esc or "gesture mode off" stops the camera.
@@ -50,7 +55,12 @@ Phone: Jarvis Link (android/)  <-- Tailscale (private) -->  PC: jarvis.py
 |---|---|
 | `jarvis.py` | Starts everything; the brain, its tools and the voice loop |
 | `gemini_brain.py` | The free Gemini brain (Claude is built into `jarvis.py`) |
-| `voice.py` | "Hey Jarvis", speech-to-text (Whisper) and the speaking voice |
+| `groq_brain.py` | The fast brain: Groq answers quick requests in under a second (optional, `GROQ_API_KEY`) |
+| `hybrid_brain.py` | Groq + Gemini as one: quick → Groq, hard or on-screen → Gemini, each covers for the other |
+| `thinking.py` | Fast or deep? Instant answers (time, date) and speaking each sentence as it's written |
+| `modes.py` | Workspace, Devil mode (red HUD, blunt, "boss"), commands card, backgrounds, shutdown check - instant, no AI |
+| `research.py` | "Research <topic>": queries → Google search → reads the pages → cited findings, live on the HUD |
+| `voice.py` | "Hey Jarvis" (offline), speech-to-text (Groq Whisper large-v3, offline Whisper as backup; `STT_ENGINE`) and the speaking voice |
 | `remote.py` | The phone link: a small web server on your Tailscale network |
 | `messaging.py` | Reading and replying to phone messages |
 | `phone_life.py` | Phone data and controls: sleep, calendar, location, files, alarms… |

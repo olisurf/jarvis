@@ -22,6 +22,23 @@ from messaging import send_to_phone
 _VIDEO = re.compile(r'"videoRenderer":\{"videoId":"([\w-]{11})".*?"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"')
 
 
+
+def run_quick(make_coro, default=None, seconds=2.0):
+    """Run a Windows media call in a side thread and give up after `seconds`.
+    The media API sometimes never answers; that froze Jarvis right after "Hey Jarvis"."""
+    import threading
+    box = [default]
+
+    def work():
+        try:
+            box[0] = asyncio.run(make_coro())
+        except Exception:
+            pass
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(seconds)
+    return box[0]
+
 def youtube_top(query: str) -> tuple[str, str] | None:
     """(video id, title) of the first YouTube result, or None."""
     page = httpx.get("https://www.youtube.com/results?search_query=" + urllib.parse.quote(query),
@@ -59,10 +76,7 @@ def _sessions(pause: bool = False) -> list[tuple[str, str, bool]]:
             found.append((_app_name(session.source_app_user_model_id), info.title, playing))
         return found
 
-    try:
-        return asyncio.run(check())
-    except Exception:
-        return []
+    return run_quick(check, [])
 
 
 def _youtube_window():
@@ -151,10 +165,7 @@ def resume_after_listening(paused: list[tuple[str, str]]) -> None:
             if (_app_name(session.source_app_user_model_id), info.title) in paused:
                 await session.try_play_async()
 
-    try:
-        asyncio.run(resume())
-    except Exception:
-        pass
+    run_quick(resume)
 
 
 @beta_tool

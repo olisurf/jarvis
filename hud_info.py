@@ -148,7 +148,5 @@ def _now_playing() -> str | None:
         info = await session.try_get_media_properties_async()
         return f"{info.title} - {info.artist}" if info.artist else info.title
 
-    try:
-        return asyncio.run(ask())
-    except Exception:
-        return None
+    from media import run_quick
+    return run_quick(ask)  # Windows media can hang

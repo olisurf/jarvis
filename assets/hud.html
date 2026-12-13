@@ -167,6 +167,79 @@
   body.gestures #orb { display: block; }
   body.gestures .core { opacity: 0; transition: opacity 0.4s; }
   body.gestures #gbtn { color: #ff9a3c; border-bottom-color: #ff9a3c; }
+
+  /* ---- themes (modes.py): Devil mode turns every blue in the HUD red ---- */
+  body.devil #stage, body.devil #orb { filter: hue-rotate(172deg) saturate(1.35) brightness(0.96); }
+  body.bg-nebula #stage {
+    background:
+      url("hud-background.png") center / cover no-repeat,
+      radial-gradient(ellipse 60% 50% at 18% 28%, rgba(126, 58, 220, 0.55), transparent 70%),
+      radial-gradient(ellipse 55% 45% at 82% 72%, rgba(24, 120, 230, 0.55), transparent 70%),
+      radial-gradient(ellipse 45% 40% at 55% 45%, rgba(210, 50, 150, 0.30), transparent 70%),
+      #02030a;
+    background-blend-mode: screen;
+    background-size: cover, 140% 140%, 140% 140%, 140% 140%, auto;
+    animation: nebula 38s ease-in-out infinite alternate;
+  }
+  /* the live info boxes are solid (they cover frozen text in the picture): tint them to match */
+  body.bg-nebula .live, body.bg-nebula .clock { background: rgb(24, 17, 46); }
+  body.bg-nebula #cpu, body.bg-nebula #ram { background: transparent; }
+  body.bg-nebula .panel { background: rgb(16, 12, 36); }
+  @keyframes nebula {
+    from { background-position: center, 0% 0%, 100% 100%, 40% 60%, 0 0; }
+    to   { background-position: center, 100% 60%, 0% 30%, 70% 20%, 0 0; }
+  }
+
+  /* ---- overlays: the workspace (live research) and the commands card ---- */
+  .overlay {
+    position: absolute; left: 4%; right: 4%; top: 11%; bottom: 5%; z-index: 6; display: none;
+    background: rgba(3, 10, 16, 0.95); border: 1px solid var(--cyan-soft); border-radius: 6px;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.7), inset 0 0 60px rgba(63, 216, 255, 0.06);
+    clip-path: polygon(2% 0, 98% 0, 100% 4%, 100% 96%, 98% 100%, 2% 100%, 0 96%, 0 4%);
+    padding: 1.2vw 1.6vw; box-sizing: border-box; color: #d8f6ff;
+    font: 0.85vw/1.45 "Bahnschrift", "Segoe UI", sans-serif;
+  }
+  .overlay.show { display: flex; flex-direction: column; gap: 0.8vw; animation: pop 0.25s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+  .overlay .dim { color: #7d8b93; }
+  .ov-head { display: flex; align-items: baseline; gap: 1vw; border-bottom: 1px solid var(--cyan-soft); padding-bottom: 0.6vw; }
+  .ov-title { font: 600 1.2vw "Bahnschrift"; letter-spacing: 0.3em; color: var(--cyan); text-shadow: 0 0 8px var(--cyan); }
+  .ov-status { margin-left: auto; font: 600 1.05vw "Bahnschrift"; letter-spacing: 0.18em; color: #fff; white-space: nowrap; }
+  .ov-close { cursor: pointer; color: #7d8b93; font-size: 1.1vw; padding: 0 0.3vw; }
+  .ov-close:hover { color: var(--cyan); }
+  .ov-label { font: 600 0.7vw "Bahnschrift"; letter-spacing: 0.25em; color: var(--cyan); margin-bottom: 0.3vw; }
+  .ov-box { border: 1px solid rgba(63, 216, 255, 0.18); border-radius: 4px; padding: 0.7vw 0.9vw;
+            overflow: auto; background: rgba(8, 20, 30, 0.6); min-height: 0; }
+  #ws-topic { font: 600 1.05vw "Bahnschrift"; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #ws-queries { display: flex; gap: 0.5vw; flex-wrap: wrap; min-height: 1.6vw; }
+  #ws-queries span { border: 1px solid var(--cyan-soft); border-radius: 1vw; padding: 0.15vw 0.7vw;
+                     color: #bfefff; font-size: 0.75vw; background: rgba(63, 216, 255, 0.06); }
+  .ws-body { flex: 1; display: grid; grid-template-columns: 1.6fr 1fr; gap: 1vw; min-height: 0; }
+  #ws-findings ul { margin: 0; padding-left: 1.1vw; }
+  #ws-findings li { margin: 0.4vw 0; }
+  #ws-note { color: var(--amber); font-size: 0.75vw; }
+  #ws-sources { margin: 0; padding-left: 1.4vw; }
+  #ws-sources li { margin: 0.35vw 0; }
+  #ws-sources li.read::marker { color: #59e39b; }
+  #ws-sources .site { display: block; color: var(--cyan); font-size: 0.7vw; }
+  .ws-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.6vw; }
+  .ws-step { border: 1px solid rgba(63, 216, 255, 0.18); border-radius: 4px; padding: 0.4vw 0.6vw;
+             font-size: 0.72vw; color: #7d8b93; }
+  .ws-step b { display: block; font: 600 0.62vw "Bahnschrift"; letter-spacing: 0.2em; color: #4c5a62; }
+  .ws-step.active { border-color: var(--cyan); color: #fff; box-shadow: 0 0 12px var(--cyan-soft);
+                    animation: pulse 1.2s ease-in-out infinite; }
+  .ws-step.active b { color: var(--cyan); }
+  .ws-step.done { color: #9fb7c2; }
+  .ws-step.done b { color: #59e39b; }
+  @keyframes pulse { 50% { box-shadow: 0 0 24px var(--cyan); } }
+  .ws-bar { position: relative; height: 0.5vw; background: #1a2329; border-radius: 0.3vw; overflow: hidden; }
+  .ws-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width 0.5s;
+              background: linear-gradient(90deg, var(--cyan), #9ff0ff); box-shadow: 0 0 10px var(--cyan); }
+  #cmd-grid { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.8vw; min-height: 0; }
+  .cmd { margin: 0.45vw 0 0.75vw; }
+  .cmd q { display: block; color: #fff; font-weight: 600; }
+  .cmd span { color: #9fb7c2; font-size: 0.75vw; }
+  .cmd kbd { font: 600 0.75vw "Bahnschrift"; color: #fff; border: 1px solid var(--cyan-soft); border-radius: 3px; padding: 0 0.3vw; }
 </style>
 </head>
 <body>
@@ -256,7 +329,58 @@
       <div class="row"><span class="who">YOU</span><span id="you"></span></div>
       <div class="row"><span class="who">JARVIS</span><span id="reply"></span></div>
     </div>
-    <div class="hint">Esc to hide</div>
+    <div class="hint">Esc to hide · Ctrl+K commands</div>
+
+    <!-- Workspace: live research (research.py fills it in as it works) -->
+    <div class="overlay" id="workspace">
+      <div class="ov-head"><span class="ov-title">WORKSPACE</span><span id="ws-topic"></span>
+        <span class="ov-status" id="ws-status"></span><span class="ov-close" title="Close (Esc)">✕</span></div>
+      <div id="ws-queries"></div>
+      <div class="ws-body">
+        <div class="ov-box"><div class="ov-label">FINDINGS</div><div id="ws-note"></div>
+          <div id="ws-findings"><span class="dim">Say "research" and a topic, e.g. "research the best laptops for students in Ghana".</span></div></div>
+        <div class="ov-box"><div class="ov-label">SOURCES <span id="ws-read"></span></div><ol id="ws-sources"></ol></div>
+      </div>
+      <div class="ws-steps" id="ws-steps"></div>
+      <div class="ws-bar"><i id="ws-bar"></i></div>
+    </div>
+
+    <!-- Commands card: "what can you do" / Ctrl+K -->
+    <div class="overlay" id="commands">
+      <div class="ov-head"><span class="ov-title">COMMANDS</span><span class="ov-status">SAY "HEY JARVIS", THEN…</span>
+        <span class="ov-close" title="Close (Esc)">✕</span></div>
+      <div id="cmd-grid">
+        <div class="ov-box"><div class="ov-label">TALK</div>
+          <div class="cmd"><q>Anything</q><span>Just talk. Quick things answer instantly; "why", "compare" and "think hard" get deep thought.</span></div>
+          <div class="cmd"><q>Remember that…</q><span>Saves a fact about you for later.</span></div>
+          <div class="cmd"><q>Forget…</q><span>Deletes a saved fact.</span></div>
+          <div class="cmd"><q>Thanks, Jarvis</q><span>Goes back to sleep.</span></div></div>
+        <div class="ov-box"><div class="ov-label">WORK</div>
+          <div class="cmd"><q>Let's get to work</q><span>Opens the workspace.</span></div>
+          <div class="cmd"><q>Research …</q><span>Live research: searches, reads the sources, gives findings.</span></div>
+          <div class="cmd"><q>Back to the screen</q><span>Closes the workspace or this card.</span></div>
+          <div class="cmd"><q>Plan this project</q><span>Tracks a project against a plan.</span></div></div>
+        <div class="ov-box"><div class="ov-label">MODES</div>
+          <div class="cmd"><q>Devil mode</q><span>Red HUD, blunt answers, calls you boss.</span></div>
+          <div class="cmd"><q>Back to normal</q><span>Devil mode off.</span></div>
+          <div class="cmd"><q>Change the background</q><span>Classic ↔ Nebula.</span></div>
+          <div class="cmd"><q>Gesture mode</q><span>Move the orb with your hands.</span></div></div>
+        <div class="ov-box"><div class="ov-label">PC &amp; PHONE</div>
+          <div class="cmd"><q>Play …</q><span>Any song or video.</span></div>
+          <div class="cmd"><q>Open …</q><span>Apps, sites, folders.</span></div>
+          <div class="cmd"><q>What's on my screen?</q><span>Reads the screen.</span></div>
+          <div class="cmd"><q>Check my messages</q><span>WhatsApp, SMS, Instagram…</span></div>
+          <div class="cmd"><q>Remind me to …</q><span>Phone reminder at a set time.</span></div></div>
+        <div class="ov-box"><div class="ov-label">POWER &amp; KEYS</div>
+          <div class="cmd"><q>Shut down?</q><span>Asks first.</span></div>
+          <div class="cmd"><q>Shut down now</q><span>Straight away.</span></div>
+          <div class="cmd"><kbd>Ctrl+K</kbd> <span>this card</span></div>
+          <div class="cmd"><kbd>Ctrl+W</kbd> <span>workspace</span></div>
+          <div class="cmd"><kbd>Ctrl+D</kbd> <span>Devil mode</span></div>
+          <div class="cmd"><kbd>Ctrl+B</kbd> <span>background</span></div>
+          <div class="cmd"><kbd>Esc</kbd> <span>close / hide</span></div></div>
+      </div>
+    </div>
   </div>
   <canvas id="orb"></canvas>
 <script>
@@ -381,8 +505,68 @@
   setInterval(() => { $("n-secs").textContent = String(new Date().getSeconds()).padStart(2, "0"); }, 250);
 
 
+  // ---------------------------------------------------------------- modes (modes.py)
+  const SHORTCUTS = { k: "commands", w: "workspace", d: "devil", b: "background" };
+  const STEPS = ["Planning queries", "Searching the web", "Reading sources", "Analysing", "Complete"];
+
+  function openOverlay(id) { document.querySelectorAll(".overlay").forEach(o => o.classList.toggle("show", o.id === id)); }
+  function closeOverlay() { document.querySelectorAll(".overlay").forEach(o => o.classList.remove("show")); }
+  const overlayOpen = () => !!document.querySelector(".overlay.show");
+
+  function setTheme(t) {
+    document.body.classList.toggle("devil", !!t.devil);
+    document.body.classList.toggle("bg-nebula", t.background === "nebula");
+  }
+  function showCommands(on) { on ? openOverlay("commands") : closeOverlay(); }
+  function openWorkspace(o) {
+    openOverlay("workspace");
+    $("ws-status").textContent = o.status || "";
+    renderSteps(-1, 0);
+  }
+  function renderSteps(stage, pct) {
+    $("ws-steps").innerHTML = STEPS.map((s, i) => {
+      const cls = i < stage || (stage === 4 && i === 4) ? "done" : i === stage ? "active" : "";
+      return `<div class="ws-step ${cls}"><b>0${i + 1}</b>${s}</div>`;
+    }).join("");
+    $("ws-bar").style.width = pct + "%";
+  }
+  // research.py calls this at every step with the whole panel
+  function showResearch(p) {
+    openOverlay("workspace");
+    $("ws-topic").textContent = p.title ? "· " + p.title : "";
+    $("ws-status").textContent = p.status || "";
+    $("ws-queries").innerHTML = (p.queries || []).map(q => `<span>${esc(q)}</span>`).join("");
+    $("ws-note").textContent = p.note || "";
+    $("ws-findings").innerHTML = (p.findings || []).length
+      ? "<ul>" + p.findings.map(f => `<li>${esc(f)}</li>`).join("") + "</ul>"
+      : `<span class="dim">${p.stage < 4 ? "Working on it…" : ""}</span>`;
+    $("ws-sources").innerHTML = (p.sources || []).map(s =>
+      `<li class="${s.read ? "read" : ""}">${esc(s.title)}<span class="site">${esc(s.site)}</span></li>`).join("")
+      || '<span class="dim">None yet</span>';
+    $("ws-read").textContent = p.read ? `· ${p.read} READ` : "";
+    renderSteps(p.stage, p.pct);
+  }
+
+  document.addEventListener("click", e => {
+    if (e.target.closest(".ov-close") && window.pywebview) {
+      closeOverlay();
+      window.pywebview.api.act("mode:closed", "");
+    }
+  });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && window.pywebview) window.pywebview.api.hide();
+    if (!window.pywebview) return;
+    const key = e.key.toLowerCase();
+    if (e.ctrlKey && SHORTCUTS[key]) {
+      e.preventDefault();
+      window.pywebview.api.act("mode:" + SHORTCUTS[key], "");
+    } else if (e.key === "Escape") {
+      if (overlayOpen()) {  // first Esc closes the panel, the next hides the HUD
+        closeOverlay();
+        window.pywebview.api.act("mode:closed", "");
+      } else {
+        window.pywebview.api.hide();
+      }
+    }
   });
 
   // ---------------------------------------------------------------- gesture mode

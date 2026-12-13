@@ -15,3 +15,6 @@ __pycache__/
 *.pyc
 voices/
 models/
+
+# Runtime log
+jarvis_run.log

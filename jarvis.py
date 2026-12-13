@@ -8,9 +8,13 @@ import datetime
 import glob
 import html.parser
 import os
+import queue
+import random
 import subprocess
 import sys
 import threading
+import time
+import traceback
 
 import anthropic
 from anthropic import beta_tool
@@ -22,11 +26,14 @@ import gestures
 import media
 import memory
 import messaging
+import modes
 import notify
 import permissions
 import phone_life
 import project_tracker
+import research
 import study
+import thinking
 import usb_phones
 
 # Background mode (started with pythonw, no terminal): write everything to jarvis.log instead
@@ -374,8 +381,9 @@ class ClaudeBrain:
         self.messages.clear()
         session["context_tokens"] = 0
 
-    def ask(self, user_input: str, system: str) -> str:
-        """Answer one request, using tools as needed. Returns the final reply text."""
+    def ask(self, user_input: str, system: str, on_sentence=None) -> str:
+        """Answer one request, using tools as needed. Returns the final reply text.
+        (Claude's reply isn't streamed yet, so on_sentence is unused and the caller speaks it.)"""
         trim_history(self.messages)
         start = len(self.messages)  # so a failed turn can be undone cleanly
         self.messages.append({"role": "user", "content": user_input})
@@ -449,14 +457,19 @@ class ClaudeBrain:
 _one_request_at_a_time = threading.Lock()  # voice and phone share one mouse and keyboard
 
 
-def handle_turn(brain, user_input: str, system: str) -> str:
-    """Run one request with whichever brain is active. Returns what Jarvis should say."""
+def handle_turn(brain, user_input: str, system: str, on_sentence=None) -> str:
+    """Run one request with whichever brain is active. Returns what Jarvis should say.
+    `on_sentence` gets each sentence as soon as it's written, so the voice can start early."""
+    quick = thinking.quick_answer(user_input)
+    if quick:  # the time, the date...: no need to ask the AI
+        print(f"\nJarvis: {quick}")
+        return quick
     with _one_request_at_a_time:
         control.control_allowed = False  # ask again before controlling mouse/keyboard
         try:
             # A locked phone doesn't get the memory either - it's as private as the rest
             known = "" if permissions.phone_locked() else memory.prompt()
-            return brain.ask(user_input, system + known)
+            return brain.ask(user_input, system + known, on_sentence=on_sentence)
         except control.pyautogui.FailSafeException:
             reply = "Emergency stop. You moved the mouse to a corner, so I'm standing down."
             print(f"\nJarvis: {reply}")
@@ -485,17 +498,7 @@ def run_text(brain) -> None:
     print("\nJarvis: Powering down. Goodbye.")
 
 
-SHUTDOWN_PHRASES = ("shut down", "shutdown", "power down", "switch off", "turn off")
 SLEEP_PHRASES = ("goodbye", "go to sleep", "that's all", "stop", "thanks jarvis", "thank you jarvis")
-
-
-def is_shutdown(heard: str) -> bool:
-    """ "Jarvis, shut down" - but not "shut down my computer" or "turn off the lights"."""
-    words = heard.lower().replace(",", "").strip(" .!")
-    for phrase in SHUTDOWN_PHRASES:
-        if words in (phrase, f"jarvis {phrase}", f"{phrase} jarvis", f"hey jarvis {phrase}"):
-            return True
-    return False
 
 
 def run_voice(brain, hud=None) -> None:
@@ -503,13 +506,17 @@ def run_voice(brain, hud=None) -> None:
     from voice import Voice  # loads the speech models, so only in voice mode
 
     hud = hud or NoHud()
+    modes.attach(hud)  # workspace, research, Devil mode... draw on the HUD
     voice = Voice()
+    speaker = Speaker(voice.say)
 
     def ask_by_voice(question: str, spoken: str) -> bool:
+        speaker.wait()  # finish "let me check..." before asking, or Jarvis talks over itself
         hud.set("question", None, question)
         return voice.confirm(question, spoken)
 
     def speak(text: str) -> None:
+        speaker.wait()
         hud.set("speaking", None, text)
         voice.say(text)
 
@@ -535,7 +542,7 @@ def run_voice(brain, hud=None) -> None:
             voice.wait_for_wake_word(while_waiting=announce_finished_jobs)
             paused = media.pause_for_listening()  # music drowns out your voice
             try:
-                converse(brain, voice, hud, speak)
+                converse(brain, voice, hud, speak, speaker)
             finally:
                 media.resume_after_listening(paused)
     except KeyboardInterrupt:
@@ -544,7 +551,50 @@ def run_voice(brain, hud=None) -> None:
         print("\nJarvis: Powering down. Goodbye.")
 
 
-def converse(brain, voice, hud, speak) -> None:
+class Speaker:
+    """Speaks sentences one after another in the background, so Jarvis can start talking
+    while the brain is still writing the rest (or still using a tool)."""
+
+    def __init__(self, say) -> None:
+        self.say = say
+        self.queue: queue.Queue = queue.Queue()
+        self.first_word_at = None  # when the current reply started being spoken
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def add(self, text: str) -> None:
+        self.queue.put(text)
+
+    def wait(self) -> None:
+        """Block until everything queued has been said."""
+        self.queue.join()
+
+    def _run(self) -> None:
+        while True:
+            text = self.queue.get()
+            try:
+                if self.first_word_at is None:
+                    self.first_word_at = time.time()
+                self.say(text)
+            except Exception:
+                traceback.print_exc()
+            finally:
+                self.queue.task_done()
+
+
+THINKING_FILLERS = ("Let me think about that.", "Good question. One moment.", "Let me work that out.")
+
+
+def _remember_research(brain, topic: str, summary: str) -> None:
+    """Research skips the brain, so tell it what was found: follow-ups like "tell me more
+    about the second point" then make sense."""
+    note = (f"(Earlier I researched \"{topic}\" in the workspace and reported: {summary})")
+    for b in (getattr(brain, "fast", None), getattr(brain, "deep", None), brain):
+        if b is not None and hasattr(b, "recent"):
+            b.recent = (b.recent + [(None, f"research {topic}", note)])[-6:]
+            return
+
+
+def converse(brain, voice, hud, speak, speaker) -> None:
     """One wake-up: keep the conversation going until the user goes quiet."""
     from voice import UNCLEAR
     unclear = 0
@@ -563,15 +613,50 @@ def converse(brain, voice, hud, speak) -> None:
         if not heard:
             return
         print(f"\nYou: {heard}")
-        if is_shutdown(heard):
+        who = modes.address()
+        shutdown = modes.shutdown_intent(heard)
+        if shutdown:  # "shut down now" = go; "I think you can shut down" = check first
             hud.set("speaking", heard, None)
-            speak("Understood. Powering down all systems. Do try to manage without me, sir. Good night.")
+            if shutdown == "ask" and not voice.confirm("Shut Jarvis down?", f"Should I shut down, {who}"):
+                continue
+            speak(f"Powering down. Take care, {who}.")
             raise KeyboardInterrupt  # ends run_voice, which powers down
         if heard.lower().strip(" .!") in SLEEP_PHRASES:
-            speak("Very good, sir.")
+            speak(f"Very good, {who}.")
             return
         hud.set("thinking", heard, "")
-        speak(handle_turn(brain, heard, SYSTEM_PROMPT + VOICE_PROMPT))
+        started = time.time()
+        speaker.first_word_at = None
+        command = modes.recognise(heard)  # workspace, research, Devil mode...: no AI needed
+        if command:
+            name, value = command
+            if name == "research":
+                summary = research.run(value, brain, speaker.add)
+                _remember_research(brain, value, summary)
+            else:
+                modes.handle(name, value, speaker.add)
+            speaker.wait()
+            print(f"  (speed: first word {(speaker.first_word_at or time.time()) - started:.1f}s · "
+                  f"finished {time.time() - started:.1f}s · {name})")
+            continue
+        deep = thinking.needs_deep_thinking(heard) and not thinking.quick_answer(heard)
+        if deep:  # deep thought takes a few seconds: say so, rather than sit in silence
+            speaker.add(random.choice(THINKING_FILLERS))
+        shown: list[str] = []
+
+        def on_sentence(sentence: str) -> None:
+            shown.append(sentence)
+            hud.set("speaking", None, " ".join(shown))
+            speaker.add(sentence)
+
+        reply = handle_turn(brain, heard, SYSTEM_PROMPT + VOICE_PROMPT + modes.prompt(), on_sentence)
+        if not shown:  # not streamed (instant answer, Claude brain, or an error): say it all now
+            hud.set("speaking", None, reply)
+            speaker.add(reply)
+        speaker.wait()
+        first = (speaker.first_word_at or time.time()) - started
+        print(f"  (speed: first word {first:.1f}s · finished {time.time() - started:.1f}s · "
+              f"{'deep' if deep else 'fast'})")
 
 
 def make_brain():
@@ -587,7 +672,16 @@ def make_brain():
               "and paste it after GEMINI_API_KEY= in the .env file.")
         return None
     from gemini_brain import GeminiBrain
-    return GeminiBrain(TOOLS)
+    gemini = GeminiBrain(TOOLS)
+    if not os.getenv("GROQ_API_KEY"):
+        return gemini
+    # With a Groq key: Groq answers quick requests instantly, Gemini thinks through hard ones,
+    # and each covers for the other when it's down. Groq borrows Gemini's Google search.
+    from groq_brain import GroqBrain
+    from hybrid_brain import HybridBrain
+    fast = GroqBrain(TOOLS, extra_tools=(gemini.tools["web_search"],), long_prompt=SYSTEM_PROMPT,
+                     search_available=gemini.search_available)
+    return HybridBrain(fast, gemini)
 
 
 def already_running() -> bool:
@@ -632,7 +726,6 @@ def main() -> None:
             try:
                 run_voice(brain, hud)
             except Exception:
-                import traceback
                 traceback.print_exc()
                 alert("Jarvis crashed - see jarvis.log in the Jarvis folder for details.")
             finally:

@@ -76,6 +76,10 @@ def run(action: str, value: str = "") -> bool:
             plan = os.path.join(folder, project_tracker.PLAN_FILE)
             os.startfile(plan if os.path.exists(plan) else folder)
         return bool(folder)
+    if kind == "mode":  # keyboard shortcuts and the panels' close buttons (modes.py)
+        import modes
+        modes.action(key)
+        return False
     if kind == "search" and value.strip():
         os.startfile("https://www.google.com/search?q=" + urllib.parse.quote(value.strip()[:300]))
         return True
